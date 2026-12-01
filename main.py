@@ -52,23 +52,6 @@ def on_player_enter_zone(arbiter, space, data):
 	return True
 space.on_collision(player_collision, bush_collision, begin=on_player_enter_zone)
 
-
-def damagecalc(m, a, d, t): # move, attacker info, defender info, target count
-	effect = chart(a.type, d.type)
-	STAB = 1.0
-	move = moves[m]
-	t = 1.0
-	if t > 1:
-		T = 0.75
-	if move.type in a.type:
-		STAB = 1.5
-	match move.category:
-		case "Physical":
-			Dmg = (math.floor((math.floor(2 * a.level / 5) * move.bp * statformula(species[a.species].Atk, a.level) / statformula(species[d.species].Def, d.level)) / 50) + 2) * STAB * effect * T
-		case "Special":
-			Dmg = (math.floor((math.floor(2 * a.level / 5) * move.bp * statformula(species[a.species].SpA, a.level) / statformula(species[d.species].SpD, d.level)) / 50) + 2) * STAB * effect * T
-	return math.floor(Dmg)
-
 def battle(enemy, type):
 	global current_game_state, buttons
 	enemyside = []
@@ -94,25 +77,33 @@ def battle(enemy, type):
 	usedmoves = [["","", 0, 0]] * len(playerside) # the keyword (switch, use, etc), target (enemy slot 1, enemy slot 2, both, all), move (if use) or mon (if switch), user
 	movenumber = 0
 	movewait = False
+	if debug:
+		enemyside[0].condition = "Burn"
 	while True: # determine moves
+		screen.blit(battlebackground_image, (0,0))
+		if type == "doubles": # adds pokemon to area as needed
+			screen.blit(pygame.transform.scale(species[enemyside[0].species].front,(170,170)),(500,50))
+			healthbar(200,0,enemyside[0])
+			screen.blit(pygame.transform.scale(species[enemyside[1].species].front,(170,170)),(600,100))
+			healthbar(200,60,enemyside[1])
+			screen.blit(pygame.transform.scale(species[playerside[0].species].front,(225,225)),(260,350))
+			screen.blit(pygame.transform.scale(species[playerside[1].species].front,(225,225)),(380,400))
+			healthbar(560,540, playerside[0])
+			healthbar(560,480, playerside[1])
+		else:
+			screen.blit(pygame.transform.scale(species[playerside[0].species].front,(225,225)),(300,300))
+			healthbar(560,540, playerside[0])
+			screen.blit(pygame.transform.scale(species[enemyside[0].species].front,(170,170)),(550,50))
+			healthbar(200,0,enemyside[0])
+		if btnstate not in ["BAG", "MONS"]:
+			screen.blit(battleui_image,(0,0))
 		if movenumber == 0:
-			screen.blit(battlebackground_image, (0,0))
-			if type == "doubles": # adds pokemon to area as needed
-				screen.blit(pygame.transform.scale(species[enemyside[0].species].front,(170,170)),(400,50))
-				screen.blit(pygame.transform.scale(species[enemyside[1].species].front,(170,170)),(520,100))
-				screen.blit(pygame.transform.scale(species[playerside[0].species].front,(225,225)),(210,350))
-				screen.blit(pygame.transform.scale(species[playerside[1].species].front,(225,225)),(330,400))
-			else:
-				screen.blit(species[playerside[0].species].front,(100,300))
-				screen.blit(species[enemyside[0].species].front,(500,50))
-			if btnstate not in ["BAG", "MONS"]:
-				screen.blit(battleui_image,(0,0))
-			if monnumber < lim:
+			if monnumber < len(playerside):
 				match btnstate:
 					case "MAIN":
-						trect = pygame.Rect(10,10,180,350)
-						tsurface = bigfont.render(f"What will {playerside[monnumber].name} do?", True, (0,0,0), None)
-						screen.blit(tsurface,trect)
+						#trect = pygame.Rect(10,10,180,350)
+						#tsurface = bigfont.render(f"What will {playerside[monnumber].name} do?", True, (0,0,0), None)
+						#screen.blit(tsurface,trect)
 						for b in ["battle_attack","battle_bag","battle_mons","battle_run"]:
 							buttons[b].draw(screen)
 						for event in pygame.event.get():
@@ -124,8 +115,8 @@ def battle(enemy, type):
 										#btnstate = "BAG"
 									elif buttons["battle_mons"].is_clicked(event.pos):
 										btnstate = "MONS"
-									#elif buttons["battle_run"].is_clicked(event.pos): # will make it more difficult to run from more difficult opponents later
-										#return "OVERWORLD"
+									elif buttons["battle_run"].is_clicked(event.pos): # will make it more difficult to run from more difficult opponents later
+										return "OVERWORLD"
 					case "ATTACK":
 						move = ""
 						abtns = [
@@ -266,24 +257,29 @@ def battle(enemy, type):
 					print(m)
 					if len(movelist) == 0:
 						movelist.append(m)
-					else:
+					elif len(movelist) > len(enemymoves + usedmoves):
 						if m[0] == "switch":
 							movelist.insert(0,m)
 						for i in range(len(movelist)):
 							if moves[m[2]].priority > moves[movelist[i][2]].priority:
 								movelist.insert(i,m)
+								break
 							elif moves[m[2]].priority == moves[movelist[i][2]].priority:
 								if species[m[3].species].Speed > species[movelist[i][3].species].Speed:
 									movelist.insert(i,m)
+									break
 								elif species[m[3].species].Speed == species[movelist[i][3].species].Speed:
 									if random.randint(1,2) == 1:
 										movelist.insert(i,m)
 									else:
 										movelist.insert(i + 1,m)
+									break
 							else:
 								if species[m[3].species].Speed < species[movelist[i][3].species].Speed:
 									if i == len(movelist) - 1:
 										movelist.append(m)
+					else: 
+						break
 				movenumber = 1
 		else:
 			mv = movelist[movenumber - 1]
@@ -316,7 +312,7 @@ def battle(enemy, type):
 								if not miss:
 									match mv[1]:
 										case "both":
-											if playerside:
+											if playside:
 												for m in enemyside:
 													m.chp -= damagecalc(mv[2],mv[3],m,len(enemyside))
 											else:
@@ -333,12 +329,20 @@ def battle(enemy, type):
 											for m in a:
 												m.chp -= damagecalc(mv[2],mv[3],m,len(a))
 										case "enemy 1":
-											enemyside[0].chp -= damagecalc(mv[2],mv[3],enemyside[0],1)
+											if playside:
+												enemyside[0].chp -= damagecalc(mv[2],mv[3],enemyside[0],1)
+											else:
+												playerside[0].chp -= damagecalc(mv[2],mv[3],playerside[0],1)
 										case "enemy 2":
-											enemyside[1].chp -= damagecalc(mv[2],mv[3],enemyside[1],1)
+											if playside:
+												enemyside[1].chp -= damagecalc(mv[2],mv[3],enemyside[1],1)
+											else:
+												playerside[1].chp -= damagecalc(mv[2],mv[3],playerside[1],1)
+								movenumber += 1
 							case "Status":
 								if not miss:
 									print("status not done")
+								movenumber += 1
 							case "PhysSwitch":
 								if not miss:
 									match mv[1]:
@@ -367,9 +371,9 @@ def battle(enemy, type):
 										movewait = True
 									else:
 										enemyside[enemyside.index(mv[3])] == random.choice([obj for obj in enemy if obj.chp > 0 and obj not in enemyside])
-						if not miss and moves[mv[2]].effects != None:
+						if not miss and moves[mv[2]].effects != None and not movewait:
 							for fx in moves[mv[2]].effects:
-								if type(fx) is list:
+								if isinstance(fx, str):
 									f = fx[0]
 								else:
 									f = fx
@@ -529,30 +533,32 @@ def battle(enemy, type):
 								if monbtns[0] not in playerside and current_game_state["mons"][0].chp > 0:
 									playerside[monnumber] = current_game_state["mons"][0]
 									movewait = False
+									movenumber += 1
 							elif monbtns[1].is_clicked(event.pos) and len(current_game_state["mons"]) > 1:
 								if monbtns[1] not in playerside and current_game_state["mons"][1].chp > 0:
 									playerside[monnumber] = current_game_state["mons"][1]
 									movewait = False
+									movenumber += 1
 							elif monbtns[2].is_clicked(event.pos) and len(current_game_state["mons"]) > 2:
 								if monbtns[2] not in playerside and current_game_state["mons"][2].chp > 0:
 									playerside[monnumber] = current_game_state["mons"][2]
 									movewait = False
+									movenumber += 1
 							elif monbtns[3].is_clicked(event.pos) and len(current_game_state["mons"]) > 3:
 								if monbtns[3] not in playerside and current_game_state["mons"][3].chp > 0:
 									playerside[monnumber] = current_game_state["mons"][3]
 									movewait = False
+									movenumber += 1
 							elif monbtns[4].is_clicked(event.pos) and len(current_game_state["mons"]) > 4:
 								if monbtns[4] not in playerside and current_game_state["mons"][4].chp > 0:
 									playerside[monnumber] = current_game_state["mons"][4]
 									movewait = False
+									movenumber += 1
 							elif monbtns[5].is_clicked(event.pos) and len(current_game_state["mons"]) > 5:
 								if monbtns[5] not in playerside and current_game_state["mons"][5].chp > 0:
 									playerside[monnumber] = current_game_state["mons"][5]
 									movewait = False
-				movenumber += 1
-				if movenumber > lim * 2:
-					movenumber = 0
-					monnumber = 0
+									movenumber += 1
 				fin = False
 				if len(enemyside) > 0:
 					for mon in enemyside:
@@ -568,6 +574,9 @@ def battle(enemy, type):
 						break
 				if fin == False:
 					return "OVERWORLD"
+			if movenumber > len(movelist):
+				movenumber = 0
+				monnumber = 0
 		pygame.display.flip()
 		clock.tick(60)
 
@@ -618,10 +627,12 @@ def main():
 					version = "singles"
 					if random.random() < 0.750 and len(current_game_state["mons"]) > 1: # These movesets have not been defined
 						enemy = random.choice(spawnzones[current_bush.pool][0])
-						encounter.append(mon(enemy, enemy, random.randint(spawnzones[current_bush.pool][1], spawnzones[current_bush.pool][2]), species[enemy].type, [0,0,0,0,0], species[enemy].mhp, ["Tackle"]))
+						l = random.randint(spawnzones[current_bush.pool][1], spawnzones[current_bush.pool][2])
+						encounter.append(mon(enemy, enemy, l, species[enemy].type, [0,0,0,0,0], statformula(species[enemy].mhp, l, "HP"), ["Tackle"])) # will add movesets later
 						version = "doubles"
 					enemy = random.choice(spawnzones[current_bush.pool][0])
-					encounter.append(mon(enemy, enemy, random.randint(spawnzones[current_bush.pool][1], spawnzones[current_bush.pool][2]), species[enemy].type, [0,0,0,0,0], species[enemy].mhp, ["Tackle"]))
+					l = random.randint(spawnzones[current_bush.pool][1], spawnzones[current_bush.pool][2])
+					encounter.append(mon(enemy, enemy, l, species[enemy].type, [0,0,0,0,0], statformula(species[enemy].mhp, l, "HP"), ["Tackle"])) # will add movesets later
 					state = "BATTLE"
 					safe = safenumber()
 			space.step(1 / FPS)

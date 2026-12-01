@@ -54,6 +54,9 @@ bushzones = [
 spawnzones = {
 	"route_1": [["Rattata"], 1, 5]
 }
+conditionimages = {
+	"Burn": pygame.image.load("Burn.png").convert()
+}
 
 class creature: # general species
 	def __init__(self, type, MHP, Atk, Def, SpA, SpD, Speed, frontsprite=None): # will add learnset, XP requirement, ability, etc. later
@@ -257,3 +260,31 @@ def heal(mons):
 	for m in mons:
 		m.condition = None
 		m.CHP = statformula(species[m.species].mhp, m.level, "HP")
+
+
+def damagecalc(m, a, d, t): # move, attacker info, defender info, target count
+	effect = chart(a.type, d.type)
+	STAB = 1.0
+	move = moves[m]
+	t = 1.0
+	if t > 1:
+		T = 0.75
+	if move.type in a.type:
+		STAB = 1.5
+	match move.category:
+		case "Physical":
+			Dmg = (math.floor((math.floor(2 * a.level / 5) * move.bp * statformula(species[a.species].Atk, a.level) / statformula(species[d.species].Def, d.level)) / 50) + 2) * STAB * effect * T
+		case "Special":
+			Dmg = (math.floor((math.floor(2 * a.level / 5) * move.bp * statformula(species[a.species].SpA, a.level) / statformula(species[d.species].SpD, d.level)) / 50) + 2) * STAB * effect * T
+	return math.floor(Dmg)
+
+def healthbar(x, y, owner):
+	global screenmult
+	pygame.draw.rect(screen, (255,255,255),pygame.Rect(x,y,240,60)) # might replace this with a curved square
+	pygame.draw.rect(screen, (255,0,0),pygame.Rect(x + 80,y + 35,150,20))
+	pygame.draw.rect(screen, (0,255,0),pygame.Rect(x + 80,y + 35,owner.chp * 150 // statformula(species[owner.species].mhp, owner.level, "HP"), 20))
+	screen.blit(smolfont.render(f"{(owner.chp * 100) // statformula(species[owner.species].mhp, owner.level, "HP")}%", False, (0,0,0)), pygame.Rect(x + 20,y + 35,100,30))
+	screen.blit(smolfont.render(owner.name, True, (0,0,0), None), pygame.Rect(x + 20,y + 5,200,20))
+	screen.blit(smolfont.render(f"L{owner.level}", True, (0,0,0), None), pygame.Rect(x + 120,y + 5,200,20))
+	if owner.condition != None:
+		screen.blit(pygame.transform.scale(conditionimages[owner.condition], (70 * screenmult,20 * screenmult)),(x + 160,y + 5))
