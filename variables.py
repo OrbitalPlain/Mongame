@@ -1,6 +1,8 @@
 import pygame
+import math
 import os
 import random
+import json
 pygame.font.init()
 
 # general variables
@@ -84,11 +86,14 @@ moves = {
 	"Tackle": move(["Normal"], 60, 100, "one", "Physical"),
 	"Earthquake": move(["Ground"], 100, 100, "all", "Physical"),
 	"Uturn": move(["Bug"],40,100,"one","PhysSwitch"),
-	"Swordsdance": move(["Fighting"],0,"--","self","Status", [["Attack",2]])
+	"Swordsdance": move(["Fighting"],0,"--","self","Status", [["Attack",2]]),
+	"Willow": move(["Fire"],0,"--","one","Status",["Burn"]),
+	"Wardance": move(["Electric"],0,"--","both","Status",[["MyAttack",1],["MySpeed",1],["Confusion", 50]]),
+	"RPG": move(["Normal"],100,100,"All","Physical",[["Recoil", 0.33, "Dmg"]])
 }
 
 class mon: # specific instance of creature
-	def __init__(self, species, name, level, current_type, stat_mods, CHP, moves): # will add EV, IV, condition, item, etc. later
+	def __init__(self, species, name, level, current_type, stat_mods, CHP, moves, nonvolatilecondition=None, volatileconditions=[]): # will add EV, IV, condition, item, etc. later
 		self.species = species
 		self.name = name
 		self.level = level
@@ -96,6 +101,8 @@ class mon: # specific instance of creature
 		self.stat_mods = stat_mods
 		self.chp = CHP
 		self.moves = moves
+		self.condition = nonvolatilecondition
+		self.volatiles = volatileconditions
 	def to_dict(self):
 		return {"species": self.species, "name": self.name, "level": self.level, "CHP": self.chp, "ID": self.ID}
 	def from_dict(cls, data):
@@ -238,3 +245,15 @@ def find(f):
 			case "Fairy":
 				m.append(18)
 	return m
+
+def statformula(base, level, stat=None):
+	match stat:
+		case "HP":
+			return math.floor(((2 * base) * level) / 100) + level + 10
+		case _:
+			return math.floor((math.floor((2 * base) * level) / 100))
+
+def heal(mons):
+	for m in mons:
+		m.condition = None
+		m.CHP = statformula(species[m.species].mhp, m.level, "HP")

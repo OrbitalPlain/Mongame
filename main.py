@@ -29,12 +29,12 @@ space.add(player_body, player_shape)
 clock = pygame.time.Clock()
 
 if debug: # makes sure the player has a mon before starter selection is complete
-	current_game_state["mons"].append(mon("Hisuian Zoroark", "Boo", 10, ["Normal", "Ghost"], [0,0,0,0,0], 55, ["Tackle", "Earthquake", "", ""]))
-	current_game_state["mons"].append(mon("Chienpao","Wiggles",10,["Ice", "Dark"],[0,0,0,0,0],80,["Earthquake", "Uturn", "Swordsdance", ""]))
-	current_game_state["mons"].append(mon("Rattata","Squeak",10,["Normal"],[0,0,0,0,0],30,["Tackle", "Swordsdance", "", ""]))
-	current_game_state["mons"].append(mon("Rattata","53",10,["Normal"],[0,0,0,0,0],30,["Tackle", "Earthquake", "", ""]))
-	current_game_state["mons"].append(mon("Rattata","ded",10,["Normal"],[0,0,0,0,0],0,["Tackle","Uturn", "", ""]))
-	current_game_state["mons"].append(mon("Hissuian Zoroark","Other boo",10,["Normal","Ghost"],[0,0,0,0,0], 55, ["Swordsdance","Uturn","Earthquake",""]))
+	current_game_state["mons"].append(mon("Hisuian Zoroark", "Boo", 10, ["Normal", "Ghost"], [0,0,0,0,0], statformula(species["Hisuian Zoroark"].mhp, 10, "HP"), ["Tackle", "Earthquake", "Willow", ""]))
+	current_game_state["mons"].append(mon("Chienpao","Wiggles",10,["Ice", "Dark"],[0,0,0,0,0],statformula(species["Chienpao"].mhp, 10, "HP"),["Earthquake", "Uturn", "Swordsdance", ""]))
+	current_game_state["mons"].append(mon("Rattata","Squeak",10,["Normal"],[0,0,0,0,0],statformula(species["Rattata"].mhp, 10, "HP"),["Tackle", "Swordsdance", "", ""]))
+	current_game_state["mons"].append(mon("Rattata","53",10,["Normal"],[0,0,0,0,0],statformula(species["Rattata"].mhp, 10, "HP"),["Tackle", "Earthquake", "", ""]))
+	current_game_state["mons"].append(mon("Rattata","ded",10,["Normal"],[0,0,0,0,0],statformula(species["Rattata"].mhp, 10, "HP"),["Tackle","Uturn", "", ""]))
+	current_game_state["mons"].append(mon("Hisuian Zoroark","Other boo",10,["Normal","Ghost"],[0,0,0,0,0], statformula(species["Hisuian Zoroark"].mhp, 10, "HP"), ["Swordsdance","Uturn","Earthquake",""]))
 
 walls = [ # numbers are (starting coord), (ending coord), thickness
 	pymunk.Segment(space.static_body, (100, 100), (700, 100), 20 * screenmult)
@@ -64,9 +64,9 @@ def damagecalc(m, a, d, t): # move, attacker info, defender info, target count
 		STAB = 1.5
 	match move.category:
 		case "Physical":
-			Dmg = (math.floor((math.floor(2 * a.level / 5) * move.BP * a.Atk / a.Def) / 50) + 2) * STAB * effect * T
+			Dmg = (math.floor((math.floor(2 * a.level / 5) * move.bp * statformula(species[a.species].Atk, a.level) / statformula(species[d.species].Def, d.level)) / 50) + 2) * STAB * effect * T
 		case "Special":
-			Dmg = (math.floor((math.floor(2 * a.level / 5) * move.BP * a.SpA / a.SpD) / 50) + 2) * STAB * effect * T
+			Dmg = (math.floor((math.floor(2 * a.level / 5) * move.bp * statformula(species[a.species].SpA, a.level) / statformula(species[d.species].SpD, d.level)) / 50) + 2) * STAB * effect * T
 	return math.floor(Dmg)
 
 def battle(enemy, type):
@@ -93,197 +93,216 @@ def battle(enemy, type):
 		lim = 1
 	usedmoves = [["","", 0, 0]] * len(playerside) # the keyword (switch, use, etc), target (enemy slot 1, enemy slot 2, both, all), move (if use) or mon (if switch), user
 	movenumber = 0
+	movewait = False
 	while True: # determine moves
-		screen.blit(battlebackground_image, (0,0))
-		if type == "doubles": # adds pokemon to area as needed
-			screen.blit(pygame.transform.scale(species[enemyside[0].species].front,(170,170)),(400,50))
-			screen.blit(pygame.transform.scale(species[enemyside[1].species].front,(170,170)),(520,100))
-			screen.blit(pygame.transform.scale(species[playerside[0].species].front,(225,225)),(210,350))
-			screen.blit(pygame.transform.scale(species[playerside[1].species].front,(225,225)),(330,400))
-		else:
-			screen.blit(species[playerside[0].species].front,(100,300))
-			screen.blit(species[enemyside[0].species].front,(500,50))
-		if btnstate not in ["BAG", "MONS"]:
-			screen.blit(battleui_image,(0,0))
-		if monnumber < lim:
-			match btnstate:
-				case "MAIN":
-					trect = pygame.Rect(10,10,180,350)
-					tsurface = bigfont.render(f"What will {playerside[monnumber].name} do?", True, (0,0,0), None, 220)
-					screen.blit(tsurface,trect)
-					for b in ["battle_attack","battle_bag","battle_mons","battle_run"]:
-						buttons[b].draw(screen)
-					for event in pygame.event.get():
-						if event.type == pygame.MOUSEBUTTONDOWN:
-							if event.button == 1:
-								if buttons["battle_attack"].is_clicked(event.pos):
-									btnstate = "ATTACK"
-								#elif buttons["battle_bag"].is_clicked(event.pos):
-									#btnstate = "BAG"
-								elif buttons["battle_mons"].is_clicked(event.pos):
-									btnstate = "MONS"
-								#elif buttons["battle_run"].is_clicked(event.pos): # will make it more difficult to run from more difficult opponents later
-									#return "OVERWORLD"
-				case "ATTACK":
-					move = ""
-					abtns = [
-						btn(20, 10, 180, 120, playerside[monnumber].moves[0]),
-						btn(20, 140, 180, 120, playerside[monnumber].moves[1]),
-						btn(20, 270, 180, 120, playerside[monnumber].moves[2]),
-						btn(20, 400, 180, 120, playerside[monnumber].moves[3]),
-						btn(20, 540, 180, 60, "exit")
-					]
-					for b in abtns:
-						b.draw(screen)
-					for event in pygame.event.get():
-						if event.type == pygame.MOUSEBUTTONDOWN:
-							if event.button == 1:
-								if abtns[0].is_clicked(event.pos):
-									if playerside[monnumber].moves[0] != "":
-										move = playerside[monnumber].moves[0]
-								if abtns[1].is_clicked(event.pos):
-									if playerside[monnumber].moves[1] != "":
-										move = playerside[monnumber].moves[1]
-								if abtns[2].is_clicked(event.pos):
-									if playerside[monnumber].moves[2] != "":
-										move = playerside[monnumber].moves[2]
-								if abtns[3].is_clicked(event.pos):
-									if playerside[monnumber].moves[3] != "":
-										move = playerside[monnumber].moves[3]
-								if abtns[4].is_clicked(event.pos):
-									btnstate = "MAIN"
-					if move != "":
-						if moves[move].targeting == "all":
-							usedmoves[monnumber] = ["use","all",move,playerside[monnumber]]
+		if movenumber == 0:
+			screen.blit(battlebackground_image, (0,0))
+			if type == "doubles": # adds pokemon to area as needed
+				screen.blit(pygame.transform.scale(species[enemyside[0].species].front,(170,170)),(400,50))
+				screen.blit(pygame.transform.scale(species[enemyside[1].species].front,(170,170)),(520,100))
+				screen.blit(pygame.transform.scale(species[playerside[0].species].front,(225,225)),(210,350))
+				screen.blit(pygame.transform.scale(species[playerside[1].species].front,(225,225)),(330,400))
+			else:
+				screen.blit(species[playerside[0].species].front,(100,300))
+				screen.blit(species[enemyside[0].species].front,(500,50))
+			if btnstate not in ["BAG", "MONS"]:
+				screen.blit(battleui_image,(0,0))
+			if monnumber < lim:
+				match btnstate:
+					case "MAIN":
+						trect = pygame.Rect(10,10,180,350)
+						tsurface = bigfont.render(f"What will {playerside[monnumber].name} do?", True, (0,0,0), None)
+						screen.blit(tsurface,trect)
+						for b in ["battle_attack","battle_bag","battle_mons","battle_run"]:
+							buttons[b].draw(screen)
+						for event in pygame.event.get():
+							if event.type == pygame.MOUSEBUTTONDOWN:
+								if event.button == 1:
+									if buttons["battle_attack"].is_clicked(event.pos):
+										btnstate = "ATTACK"
+									#elif buttons["battle_bag"].is_clicked(event.pos):
+										#btnstate = "BAG"
+									elif buttons["battle_mons"].is_clicked(event.pos):
+										btnstate = "MONS"
+									#elif buttons["battle_run"].is_clicked(event.pos): # will make it more difficult to run from more difficult opponents later
+										#return "OVERWORLD"
+					case "ATTACK":
+						move = ""
+						abtns = [
+							btn(20, 10, 180, 120, playerside[monnumber].moves[0]),
+							btn(20, 140, 180, 120, playerside[monnumber].moves[1]),
+							btn(20, 270, 180, 120, playerside[monnumber].moves[2]),
+							btn(20, 400, 180, 120, playerside[monnumber].moves[3]),
+							btn(20, 540, 180, 60, "exit")
+						]
+						for b in abtns:
+							b.draw(screen)
+						for event in pygame.event.get():
+							if event.type == pygame.MOUSEBUTTONDOWN:
+								if event.button == 1:
+									if abtns[0].is_clicked(event.pos):
+										if playerside[monnumber].moves[0] != "":
+											move = playerside[monnumber].moves[0]
+									if abtns[1].is_clicked(event.pos):
+										if playerside[monnumber].moves[1] != "":
+											move = playerside[monnumber].moves[1]
+									if abtns[2].is_clicked(event.pos):
+										if playerside[monnumber].moves[2] != "":
+											move = playerside[monnumber].moves[2]
+									if abtns[3].is_clicked(event.pos):
+										if playerside[monnumber].moves[3] != "":
+											move = playerside[monnumber].moves[3]
+									if abtns[4].is_clicked(event.pos):
+										btnstate = "MAIN"
+						if move != "":
+							if moves[move].targeting == "all":
+								usedmoves[monnumber] = ["use","all",move,playerside[monnumber]]
+								monnumber += 1
+								btnstate = "MAIN"
+							elif moves[move].targeting == "both":
+								usedmoves[monnumber] = ["use","both",move,playerside[monnumber]]
+								monnumber += 1
+								btnstate = "MAIN"
+							elif moves[move].targeting == "self":
+								usedmoves[monnumber] = ["use","self",move,playerside[monnumber]]
+								monnumber += 1
+								btnstate = "MAIN"
+							elif type == "doubles":
+								btnstate = "TARGET"
+							else:
+								usedmoves[monnumber] = ["use","both",move,playerside[monnumber]]
+								monnumber += 1
+								btnstate = "MAIN"
+					case "TARGET":
+						tarbtns = [
+							btn(20,200,85,60,"enemy 1"),
+							btn(115,200,85,60,"enemy 2"),
+							btn(60,270,100,60, "ally"),
+							btn(20,350,180,60,"back")
+						]
+						trect = pygame.Rect(10,10,180,180)
+						tsurface = bigfont.render("Which mon is being targeted?", True, (0,0,0))
+						screen.blit(tsurface,trect)
+						for b in tarbtns:
+							b.draw(screen)
+						for event in pygame.event.get():
+							if event.type == pygame.MOUSEBUTTONDOWN:
+								if event.button == 1:
+									if tarbtns[3].is_clicked(event.pos):
+										btnstate = "ATTACK"
+									if tarbtns[0].is_clicked(event.pos):
+										usedmoves[monnumber] = ["use","enemy 1",move,playerside[monnumber]]
+									if tarbtns[1].is_clicked(event.pos):
+										usedmoves[monnumber] = ["use","enemy 2",move,playerside[monnumber]]
+									if tarbtns[2].is_clicked(event.pos):
+										usedmoves[monnumber] = ["use","ally",move,playerside[monnumber]]
+						if usedmoves[monnumber] != ["", "", 0, 0]:
 							monnumber += 1
 							btnstate = "MAIN"
-						elif moves[move].targeting == "both":
-							usedmoves[monnumber] = ["use","both",move,playerside[monnumber]]
-							monnumber += 1
-							btnstate = "MAIN"
-						elif moves[move].targeting == "self":
-							usedmoves[monnumber] = ["use","self",move,playerside[monnumber]]
-							monnumber += 1
-							btnstate = "MAIN"
-						elif type == "doubles":
-							btnstate = "TARGET"
+					case "MONS":
+						monbtns = []
+						for i in range(len(current_game_state["mons"])):
+							if current_game_state["mons"][i] in playerside:
+								monbtns.append(btn(40 + 385 * (i % 2), 40 + 183 * ((i // 2) % 3), 335, 133, current_game_state["mons"][i].name + "," + current_game_state["mons"][i].species, (0,141,191)))
+							elif current_game_state["mons"][i].chp <= 0:
+								monbtns.append(btn(40 + 385 * (i % 2), 40 + 183 * ((i // 2) % 3), 335, 133, current_game_state["mons"][i].name + "," + current_game_state["mons"][i].species, (255,0,0)))
+							else:
+								monbtns.append(btn(40 + 385 * (i % 2), 40 + 183 * ((i // 2) % 3), 335, 133, current_game_state["mons"][i].name + "," + current_game_state["mons"][i].species))
+						for i in range(6 - len(monbtns)):
+							monbtns.append(btn(40 + 385 * (i % 2), 40 + 183 * (((i + len(monbtns) + 1) // 2) % 3),335,133,""))
+						monbtns.append(btn(350,570,100,30,"back",(0,0,255)))
+						screen.blit(monbackground_image, (0,0))
+						for b in monbtns:
+							b.draw(screen)
+						for event in pygame.event.get():
+							if event.type == pygame.MOUSEBUTTONDOWN: # the keyword (switch, use, etc), target (enemy slot 1, enemy slot 2, both, all), move (if use) or mon (if switch), user
+								if event.button == 1:
+									if monbtns[0].is_clicked(event.pos) and len(current_game_state["mons"]) > 0:
+										if monbtns[0] not in playerside and current_game_state["mons"][0].chp > 0:
+											usedmoves[monnumber] = ["switch", "self", current_game_state["mons"][0], playerside[monnumber]]
+											monnumber += 1
+									elif monbtns[1].is_clicked(event.pos) and len(current_game_state["mons"]) > 1:
+										if monbtns[1] not in playerside and current_game_state["mons"][1].chp > 0:
+											usedmoves[monnumber] = ["switch", "self", current_game_state["mons"][1], playerside[monnumber]]
+											monnumber += 1
+									elif monbtns[2].is_clicked(event.pos) and len(current_game_state["mons"]) > 2:
+										if monbtns[2] not in playerside and current_game_state["mons"][2].chp > 0:
+											usedmoves[monnumber] = ["switch", "self", current_game_state["mons"][2], playerside[monnumber]]
+											monnumber += 1
+									elif monbtns[3].is_clicked(event.pos) and len(current_game_state["mons"]) > 3:
+										if monbtns[3] not in playerside and current_game_state["mons"][3].chp > 0:
+											usedmoves[monnumber] = ["switch", "self", current_game_state["mons"][3], playerside[monnumber]]
+											monnumber += 1
+									elif monbtns[4].is_clicked(event.pos) and len(current_game_state["mons"]) > 4:
+										if monbtns[4] not in playerside and current_game_state["mons"][4].chp > 0:
+											usedmoves[monnumber] = ["switch", "self", current_game_state["mons"][4], playerside[monnumber]]
+											monnumber += 1
+									elif monbtns[5].is_clicked(event.pos) and len(current_game_state["mons"]) > 5:
+										if monbtns[5] not in playerside and current_game_state["mons"][5].chp > 0:
+											usedmoves[monnumber] = ["switch", "self", current_game_state["mons"][5], playerside[monnumber]]
+											monnumber += 1
+									elif monbtns[6].is_clicked(event.pos):
+										btnstate = "MAIN"
+			else:
+				ecount = 0
+				enemymoves = [["","",-1,0]] * len(enemyside) # the keyword (switch, use, etc), target (enemy slot 1, enemy slot 2, both, all), move (if use) or mon (if switch), user
+				for e in enemyside:
+					m = random.choice(e.moves)
+					if type == "doubles" and moves[m].targeting == "one":
+						if random.randint(1,2) == 1:
+							t = "enemy 1"
 						else:
-							usedmoves[monnumber] = ["use","both",move,playerside[monnumber]]
-							monnumber += 1
-							btnstate = "MAIN"
-				case "TARGET":
-					tarbtns = [
-						btn(20,200,85,60,"enemy 1"),
-						btn(115,200,85,60,"enemy 2"),
-						btn(60,270,100,60, "ally"),
-						btn(20,350,180,60,"back")
-					]
-					trect = pygame.Rect(10,10,180,180)
-					tsurface = bigfont.render("Which mon is being targeted?", True, (0,0,0))
-					screen.blit(tsurface,trect)
-					for b in tarbtns:
-						b.draw(screen)
-					for event in pygame.event.get():
-						if event.type == pygame.MOUSEBUTTONDOWN:
-							if event.button == 1:
-								if tarbtns[3].is_clicked(event.pos):
-									btnstate = "ATTACK"
-								if tarbtns[0].is_clicked(event.pos):
-									usedmoves[monnumber] = ["use","enemy 1",move,playerside[monnumber]]
-								if tarbtns[1].is_clicked(event.pos):
-									usedmoves[monnumber] = ["use","enemy 2",move,playerside[monnumber]]
-								if tarbtns[2].is_clicked(event.pos):
-									usedmoves[monnumber] = ["use","ally",move,playerside[monnumber]]
-					if usedmoves[monnumber] != ["", "", 0, 0]:
-						monnumber += 1
-						btnstate = "MAIN"
-				case "MONS":
-					monbtns = []
-					for i in range(len(current_game_state["mons"])):
-						if current_game_state["mons"][i] in playerside:
-							monbtns.append(btn(40 + 385 * (i % 2), 40 + 183 * ((i // 2) % 3), 335, 133, current_game_state["mons"][i].name + "," + current_game_state["mons"][i].species, (0,141,191)))
-						elif current_game_state["mons"][i].chp <= 0:
-							monbtns.append(btn(40 + 385 * (i % 2), 40 + 183 * ((i // 2) % 3), 335, 133, current_game_state["mons"][i].name + "," + current_game_state["mons"][i].species, (255,0,0)))
+							t = "enemy 2"
+					else:
+						if moves[m].targeting != "one":
+							t = moves[m].targeting
 						else:
-							monbtns.append(btn(40 + 385 * (i % 2), 40 + 183 * ((i // 2) % 3), 335, 133, current_game_state["mons"][i].name + "," + current_game_state["mons"][i].species))
-					for i in range(6 - len(monbtns)):
-						monbtns.append(btn(40 + 385 * (i % 2), 40 + 183 * (((i + len(monbtns) + 1) // 2) % 3),335,133,""))
-					monbtns.append(btn(350,570,100,30,"back",(0,0,255)))
-					screen.blit(monbackground_image)
-					for b in monbtns:
-						b.draw(screen)
-					for event in pygame.event.get():
-						if event.type == pygame.MOUSEBUTTONDOWN: # the keyword (switch, use, etc), target (enemy slot 1, enemy slot 2, both, all), move (if use) or mon (if switch), user
-							if event.button == 1:
-								if monbtns[0].is_clicked(event.pos) and len(current_game_state["mons"]) > 0:
-									if monbtns[0] not in playerside and current_game_state["mons"][0].chp > 0:
-										usedmoves[monnumber] = ["switch", "self", current_game_state["mons"][0], playerside[monnumber]]
-								elif monbtns[1].is_clicked(event.pos) and len(current_game_state["mons"]) > 1:
-									if monbtns[1] not in playerside and current_game_state["mons"][1].chp > 0:
-										usedmoves[monnumber] = ["switch", "self", current_game_state["mons"][1], playerside[monnumber]]
-								elif monbtns[2].is_clicked(event.pos) and len(current_game_state["mons"]) > 2:
-									if monbtns[2] not in playerside and current_game_state["mons"][2].chp > 0:
-										usedmoves[monnumber] = ["switch", "self", current_game_state["mons"][2], playerside[monnumber]]
-								elif monbtns[3].is_clicked(event.pos) and len(current_game_state["mons"]) > 3:
-									if monbtns[3] not in playerside and current_game_state["mons"][3].chp > 0:
-										usedmoves[monnumber] = ["switch", "self", current_game_state["mons"][3], playerside[monnumber]]
-								elif monbtns[4].is_clicked(event.pos) and len(current_game_state["mons"]) > 4:
-									if monbtns[4] not in playerside and current_game_state["mons"][4].chp > 0:
-										usedmoves[monnumber] = ["switch", "self", current_game_state["mons"][4], playerside[monnumber]]
-								elif monbtns[5].is_clicked(event.pos) and len(current_game_state["mons"]) > 5:
-									if monbtns[5] not in playerside and current_game_state["mons"][5].chp > 0:
-										usedmoves[monnumber] = ["switch", "self", current_game_state["mons"][5], playerside[monnumber]]
-								elif monbtns[6].is_clicked(event.pos):
-									btnstate = "MAIN"
-		else: # WHY IS THIS RUNNING SO MANY TIMES
-			ecount = 0
-			enemymoves = [["","",-1,0]] * len(enemyside) # the keyword (switch, use, etc), target (enemy slot 1, enemy slot 2, both, all), move (if use) or mon (if switch), user
-			for e in enemyside:
-				m = random.choice(e.moves)
-				if type == "doubles" and moves[m].targeting == "one":
-					if random.randint(1,2) == 1:
-						t = "enemy 1"
+							t = "both"
+					enemymoves[ecount] = ["use",t,m,e]
+					ecount += 1
+				# will code actual enemy AI later
+				movelist = []
+				for m in enemymoves + usedmoves:
+					print(m)
+					if len(movelist) == 0:
+						movelist.append(m)
 					else:
-						t = "enemy 2"
-				else:
-					if moves[m].targeting != "one":
-						t = moves[m].targeting
-					else:
-						t = "both"
-				enemymoves[ecount] = ["use",t,m,e]
-				ecount += 1
-			# will code enemy AI later
-			movelist = []
-			for m in enemymoves + usedmoves:
-				print(m)
-				if len(movelist) == 0:
-					movelist.append(m)
-				else:
-					if m[0] == "switch":
-						movelist.insert(0,m)
-					for i in range(len(movelist)):
-						if moves[m[2]].priority > moves[movelist[i][2]].priority:
-							movelist.insert(i,m)
-						elif moves[m[2]].priority == moves[movelist[i][2]].priority:
-							if species[m[3].species].Speed > species[movelist[i][3].species].Speed:
+						if m[0] == "switch":
+							movelist.insert(0,m)
+						for i in range(len(movelist)):
+							if moves[m[2]].priority > moves[movelist[i][2]].priority:
 								movelist.insert(i,m)
-							elif species[m[3].species].Speed == species[movelist[i][3].species].Speed:
-								if random.randint(1,2) == 1:
+							elif moves[m[2]].priority == moves[movelist[i][2]].priority:
+								if species[m[3].species].Speed > species[movelist[i][3].species].Speed:
 									movelist.insert(i,m)
-								else:
-									movelist.insert(i + 1,m)
-						else:
-							if species[m[3].species].Speed < species[movelist[i][3].species].Speed:
-								if i == len(movelist) - 1:
-									movelist.append(m)
-			mv = movelist[movenumber]
-			movewait = False
+								elif species[m[3].species].Speed == species[movelist[i][3].species].Speed:
+									if random.randint(1,2) == 1:
+										movelist.insert(i,m)
+									else:
+										movelist.insert(i + 1,m)
+							else:
+								if species[m[3].species].Speed < species[movelist[i][3].species].Speed:
+									if i == len(movelist) - 1:
+										movelist.append(m)
+				movenumber = 1
+		else:
+			mv = movelist[movenumber - 1]
 			if not movewait:
 				if mv[0] != "switch":
 					if moves[mv[2]].accuracy == "--":
 						miss = False
+						missreason = "Miss"
 					else:
 						miss = moves[mv[2]].accuracy > random.random() * 100
+				if mv[3].condition == "Paralize":
+					if random.random() < 0.25:
+						miss = True
+						missreason = "Paralize"
+				elif mv[3].condition in ["Sleep 0", "Sleep 1", "Sleep 2"]:
+					miss = True
+					missreason = "Sleep"
+				elif mv[3].condition == "Sleep 3":
+					mv[3].condition = None
 				playside = mv in usedmoves
 				match mv[0]: # eventually add secondary effects
 					case "switch":
@@ -299,56 +318,196 @@ def battle(enemy, type):
 										case "both":
 											if playerside:
 												for m in enemyside:
-													m.chp -= damagecalc(mv[2],mv[3],m,len(enemyside)) * movespeed
+													m.chp -= damagecalc(mv[2],mv[3],m,len(enemyside))
 											else:
 												for m in playerside:
-													m.chp -= damagecalc(mv[2],mv[3],m,len(enemyside)) * movespeed
+													m.chp -= damagecalc(mv[2],mv[3],m,len(enemyside))
 										case "all":
 											all = enemyside + playerside
 											all.pop(all.index(m[3]))
 											for m in all:
-												m.chp -= damagecalc(mv[2],mv[3],m,len(enemyside)) * movespeed
+												m.chp -= damagecalc(mv[2],mv[3],m,len(enemyside))
 										case "ally":
 											a = playerside
 											a.pop(a.index(m[3]))
 											for m in a:
-												m.chp -= damagecalc(mv[2],mv[3],m,len(a)) * movespeed
+												m.chp -= damagecalc(mv[2],mv[3],m,len(a))
 										case "enemy 1":
-											enemyside[0].chp -= damagecalc(mv[2],mv[3],enemyside[0],1) * movespeed
+											enemyside[0].chp -= damagecalc(mv[2],mv[3],enemyside[0],1)
 										case "enemy 2":
-											enemyside[1].chp -= damagecalc(mv[2],mv[3],enemyside[1],1) * movespeed
+											enemyside[1].chp -= damagecalc(mv[2],mv[3],enemyside[1],1)
 							case "Status":
 								if not miss:
-									print("status not done")# status is coded later
+									print("status not done")
 							case "PhysSwitch":
 								if not miss:
 									match mv[1]:
 										case "both":
 											if playside:
 												for m in enemyside:
-													m.chp -= damagecalc(m[2][0],m[3],m,len(enemyside)) * movespeed
+													m.chp -= damagecalc(m[2][0],m[3],m,len(enemyside))
 											else:
 												for m in playerside:
-													m.chp -= damagecalc(m[2][0],m[3],m,len(playerside)) * movespeed
+													m.chp -= damagecalc(m[2][0],m[3],m,len(playerside))
 										case "all":
 											all = enemyside + playerside
 											all.pop(all.index(m[3]))
 											for m in all:
-												m.chp -= damagecalc(mv[2][0],mv[3],m,len(enemyside)) * movespeed
+												m.chp -= damagecalc(mv[2][0],mv[3],m,len(enemyside))
 										case "ally":
 											a = playerside
 											a.pop(a.index(m[3]))
 											for m in a:
 												m.chp -= damagecalc(mv[2][0],mv[3],m,len(a))
 										case "enemy 1":
-											enemyside[0].chp -= damagecalc(mv[2][0],mv[3],enemyside[0],1) * movespeed
+											enemyside[0].chp -= damagecalc(mv[2][0],mv[3],enemyside[0],1)
 										case "enemy 2":
-											enemyside[1].chp -= damagecalc(mv[2][0],mv[3],enemyside[1],1) * movespeed
+											enemyside[1].chp -= damagecalc(mv[2][0],mv[3],enemyside[1],1)
 									if playside:
 										movewait = True
 									else:
 										enemyside[enemyside.index(mv[3])] == random.choice([obj for obj in enemy if obj.chp > 0 and obj not in enemyside])
-			else:
+						if not miss and moves[mv[2]].effects != None:
+							for fx in moves[mv[2]].effects:
+								if type(fx) is list:
+									f = fx[0]
+								else:
+									f = fx
+								match f:
+									case "Burn":
+										match mv[1]:
+											case "self":
+												if mv[3].condition == None and "Fire" not in mon.type:
+													mv[3].condition = "Burn"
+											case "enemy 1":
+												if enemyside[0].condition == None and "Fire" not in mon.type:
+													enemyside[0].condition = "Burn"
+											case "enemy 2":
+												if enemyside[1].condition == None and "Fire" not in mon.type:
+													enemyside[1].condition = "Burn"
+											case "both":
+												for e in enemyside:
+													if e.condition == None and "Fire" not in mon.type:
+														e.condition = "Burn"
+											case "all":
+												for a in enemyside + playerside:
+													if a != mv[3]:
+														if a.condition == "None" and "Fire" not in mon.type:
+															a.condition = "Burn"
+											case "ally":
+												a = playerside
+												a.pop(a.index(mv[3]))
+												for mon in a:
+													if mon.condition == None and "Fire" not in mon.type:
+														mon.condition = "Burn"
+									case "Attack" | "Defense" | "SpA" | "SpD" | "Speed": # will add accuracy and evasion later
+										stat = ["Attack", "Defense", "SpA", "SpD", "Speed"].index(fx[1])
+										match mv[1]:
+											case "self":
+												mv[3].stat_mods[stat] += fx[1]
+												if mv[3].stat_mods[stat] > 6:
+													mv[3].stat_mods[stat] = 6
+												elif mv[3].stat_mods[stat] < -6:
+													mv[3].stat_mods[stat] = -6
+											case "enemy 1" | "enemy 2":
+												target = ["enemy 1", "enemy 2"].index(mv[1])
+												enemyside[target].stat_mods[stat] += fx[1]
+												if enemyside[target].stat_mods[stat] >= 6:
+													enemyside[target].stat_mods[stat] = 6
+												elif enemyside[target].stat_mods[stat] <= -6:
+													enemyside[target].stat_mods[stat] = -6
+											case "both":
+												for m in enemyside:
+													m.stat_mods[stat] += fx[1]
+													if m.stat_mods[stat] >= 6:
+														m.stat_mods[stat] = 6
+													elif m.stat_mods[stat] <= -6:
+														m.stat_mods[stat] = -6
+									case "MyAttack" | "MyDefense" | "MySpA" | "MySpD" | "MySpeed": # will add accuracy and evasion later
+										stat = ["Attack", "Defense", "SpA", "SpD", "Speed"].index(fx[1])
+										mv[3].stat_mods[stat] += fx[1]
+										if mv[3].stat_mods[stat] > 6:
+											mv[3].stat_mods[stat] = 6
+										elif mv[3].stat_mods[stat] < -6:
+											mv[3].stat_mods[stat] = -6
+									case "Confusion":
+										match mv[1]:
+											case "self":
+												if "Confusion" not in mv[3].volatiles:
+													if random.random() * 100 < fx[1]:
+														mv[3].volatiles.append("Confusion")
+											case "both":
+												for e in enemyside:
+													if "Confusion" not in e.volatiles:
+														if random.random() * 100 < fx[1]:
+															e.volatiles.append("Confusion")
+											case "enemy 1" | "enemy 2":
+												e = ["enemy 1", "enemy 2"].index(mv[1])
+												if "Confusion" not in enemyside[e].volatiles:
+													if random.random() * 100 < fx[1]:
+														enemyside[e].volatiles.append("Confusion")
+											case "all":
+												all = enemyside + playerside
+												all.pop(mv[3])
+												for a in all:
+													if "Confusion" not in a.volatiles:
+														if random.random() * 100 < fx[1]:
+															a.volatiles.append("Confusion")
+									case "Recoil": # currently based on percent damage done, will do based on MHP later
+										match mv[2]:
+											case "Dmg":
+												match mv[1]:
+													case "self":
+														mv[3].chp -= fx[1] * damagecalc(mv[2],mv[3],mv[3],1)
+													case "enemy 1" | "enemy 2":
+														mv[3].chp -= fx[1] * damagecalc(mv[2],mv[3],enemyside[["enemy 1", "enemy 2"].index(mv[1])],1)
+													case "both":
+														for e in enemyside:
+															mv[3].chp -= fx[1] * damagecalc(mv[2],mv[3],e,len(enemyside))
+													case "all":
+														for a in [x for x in enemyside + playerside if x != mv[3]]:
+															mv[3].chp -= fx[1] * damagecalc(mv[2],mv[3],a,len([x for x in enemyside + playerside if x != mv[3]]))
+											case "MHP":
+												mv[3].chp -= statformula(species[mv[3].species].mhp,mv[3].level, "HP") * 0.5
+									case "Paralize":
+										match mv[1]:
+											case "self":
+												if mv[3].condition == None and "Electric" not in mon.type:
+													mv[3].condition = "Paralize"
+											case "enemy 1":
+												if enemyside[0].condition == None and "Electric" not in mon.type:
+													enemyside[0].condition = "Paralize"
+											case "enemy 2":
+												if enemyside[1].condition == None and "Electric" not in mon.type:
+													enemyside[1].condition = "Paralize"
+											case "both":
+												for e in enemyside:
+													if e.condition == None and "Electric" not in mon.type:
+														e.condition = "Paralize"
+											case "all":
+												for a in enemyside + playerside:
+													if a != mv[3]:
+														if a.condition == "None" and "Electric" not in mon.type:
+															a.condition = "Paralize"
+											case "ally":
+												a = playerside
+												a.pop(a.index(mv[3]))
+												for mon in a:
+													if mon.condition == None and "Electric" not in mon.type:
+														mon.condition = "Paralize"
+						for m in movelist:
+							match m[3].condition:
+								case "Burn":
+									m[3].chp -= statformula(m[3].chp, m[3].level, "HP") / 8
+								case "Paralize":
+									if random.random() * 100 < 50:
+										mv[3].condition = None
+							for v in m[3].volatiles:
+								match v:
+									case "Confusion":
+										if random.random() * 100 < 50:
+											v.volatiles.pop("Confusion")
+			else: # this is if used switching move
 				monbtns = []
 				for i in range(len(current_game_state["mons"])):
 					if current_game_state["mons"][i] in playerside:
@@ -360,7 +519,7 @@ def battle(enemy, type):
 				for i in range(6 - len(monbtns)):
 					monbtns.append(btn(40 + 385 * (i % 2), 40 + 183 * (((i + len(monbtns) + 1) // 2) % 3),335,133,""))
 				monbtns.append(btn(350,600,100,30,"back",(0,0,255)))
-				screen.blit(monbackground_image)
+				screen.blit(monbackground_image, (0,0))
 				for b in monbtns:
 					b.draw(screen)
 				for event in pygame.event.get():
@@ -368,41 +527,47 @@ def battle(enemy, type):
 						if event.button == 1:
 							if monbtns[0].is_clicked(event.pos) and len(current_game_state["mons"]) > 0:
 								if monbtns[0] not in playerside and current_game_state["mons"][0].chp > 0:
-									usedmoves[monnumber] = ["switch", "self", current_game_state["mons"][0], playerside[monnumber]]
+									playerside[monnumber] = current_game_state["mons"][0]
+									movewait = False
 							elif monbtns[1].is_clicked(event.pos) and len(current_game_state["mons"]) > 1:
 								if monbtns[1] not in playerside and current_game_state["mons"][1].chp > 0:
-									usedmoves[monnumber] = ["switch", "self", current_game_state["mons"][1], playerside[monnumber]]
+									playerside[monnumber] = current_game_state["mons"][1]
+									movewait = False
 							elif monbtns[2].is_clicked(event.pos) and len(current_game_state["mons"]) > 2:
 								if monbtns[2] not in playerside and current_game_state["mons"][2].chp > 0:
-									usedmoves[monnumber] = ["switch", "self", current_game_state["mons"][2], playerside[monnumber]]
+									playerside[monnumber] = current_game_state["mons"][2]
+									movewait = False
 							elif monbtns[3].is_clicked(event.pos) and len(current_game_state["mons"]) > 3:
 								if monbtns[3] not in playerside and current_game_state["mons"][3].chp > 0:
-									usedmoves[monnumber] = ["switch", "self", current_game_state["mons"][3], playerside[monnumber]]
+									playerside[monnumber] = current_game_state["mons"][3]
+									movewait = False
 							elif monbtns[4].is_clicked(event.pos) and len(current_game_state["mons"]) > 4:
 								if monbtns[4] not in playerside and current_game_state["mons"][4].chp > 0:
-									usedmoves[monnumber] = ["switch", "self", current_game_state["mons"][4], playerside[monnumber]]
+									playerside[monnumber] = current_game_state["mons"][4]
+									movewait = False
 							elif monbtns[5].is_clicked(event.pos) and len(current_game_state["mons"]) > 5:
 								if monbtns[5] not in playerside and current_game_state["mons"][5].chp > 0:
-									usedmoves[monnumber] = ["switch", "self", current_game_state["mons"][5], playerside[monnumber]]
+									playerside[monnumber] = current_game_state["mons"][5]
+									movewait = False
 				movenumber += 1
-				if movenumber >= lim * 2:
+				if movenumber > lim * 2:
 					movenumber = 0
 					monnumber = 0
-		fin = False
-		if len(enemyside) > 0:
-			for mon in enemyside:
-				if mon.chp > 0:
-					fin = True
-					break
-		if fin == False:
-			return "OVERWORLD"
-		fin = False
-		for mon in playerside:
-			if mon.chp > 0:
-				fin = True
-				break
-		if fin == False:
-			return "OVERWORLD"
+				fin = False
+				if len(enemyside) > 0:
+					for mon in enemyside:
+						if mon.chp > 0:
+							fin = True
+							break
+				if fin == False:
+					return "OVERWORLD"
+				fin = False
+				for mon in playerside:
+					if mon.chp > 0:
+						fin = True
+						break
+				if fin == False:
+					return "OVERWORLD"
 		pygame.display.flip()
 		clock.tick(60)
 
@@ -472,7 +637,7 @@ def main():
 				space.debug_draw(draw_options) # shows player hitbox
 		if state == "BATTLE":
 			state = battle(encounter, version)
-			print("done")
+			encounter = []
 		if state == "START":
 			screen.blit(start_screen, (0,0))
 		pygame.display.flip()
