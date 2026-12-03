@@ -59,7 +59,7 @@ conditionimages = {
 }
 
 class creature: # general species
-	def __init__(self, type, MHP, Atk, Def, SpA, SpD, Speed, frontsprite=None): # will add learnset, XP requirement, ability, etc. later
+	def __init__(self, type, MHP, Atk, Def, SpA, SpD, Speed, frontsprite=None, evolvesto=None, evolutionlevel=None): # will add learnset, ability, evolution mechanics, etc. later
 		self.type = type
 		self.mhp = MHP
 		self.Atk = Atk
@@ -68,6 +68,8 @@ class creature: # general species
 		self.SpD = SpD
 		self.Speed = Speed
 		self.front = frontsprite
+		self.evolution = evolvesto
+		self.evolevel = evolutionlevel
 
 class move: # general move // WILL ADD ANIMATION
 	def __init__(self, type, BP, accuracy, targeting, category, secondaryeffects=None, priority=0):
@@ -82,7 +84,10 @@ class move: # general move // WILL ADD ANIMATION
 species = { # will add more, currently just placeholders
 	"Rattata": creature(["Normal"], 30, 56, 35, 25, 35, 72, rattata),
 	"Hisuian Zoroark": creature(["Normal", "Ghost"], 55, 100, 60, 125, 60, 110, hisuian_zoroark),
-	"Chienpao": creature(["Ice", "Dark"], 80, 120, 80, 90, 65, 135, chienpao)
+	"Chienpao": creature(["Ice", "Dark"], 80, 120, 80, 90, 65, 135, chienpao),
+	"Sizzel": creature(["Fire"], 45,65,40,50,40,65,None,"Zorcher",16),
+	"Zorcher": creature(["Fire", "Electric"], 60,90,50,70,50,90,None,"Brimstoat",30),
+	"Brimstoat": creature(["Fire", "Electric"], 75,120,65,90,65,120)
 }
 
 moves = {
@@ -200,8 +205,8 @@ def chart(a, d): # a, d are lists of the opposing types
 	mult = 1
 	for i in A:
 		for j in D:
-			match zip(i, j): # will be used later for special interactions
-				case _:
+			match (i, j): # will be used later for special interactions
+				case (_,_):
 					mult *= typechart[i][j]
 	return mult
 
@@ -263,19 +268,20 @@ def heal(mons):
 
 
 def damagecalc(m, a, d, t): # move, attacker info, defender info, target count
-	effect = chart(a.type, d.type)
-	STAB = 1.0
 	move = moves[m]
-	t = 1.0
+	effect = chart(move.type, d.current_type)
+	stab = 1.0
+	T = 1.0
 	if t > 1:
 		T = 0.75
-	if move.type in a.type:
-		STAB = 1.5
+	if move.type in a.current_type:
+		stab = 1.5
+	Dmg = 0
 	match move.category:
-		case "Physical":
-			Dmg = (math.floor((math.floor(2 * a.level / 5) * move.bp * statformula(species[a.species].Atk, a.level) / statformula(species[d.species].Def, d.level)) / 50) + 2) * STAB * effect * T
+		case "Physical" | "PhysSwitch":
+			Dmg = (math.floor((math.floor(2 * a.level / 5) * move.bp * statformula(species[a.species].Atk, a.level) / statformula(species[d.species].Def, d.level)) / 50) + 2) * stab * effect * T
 		case "Special":
-			Dmg = (math.floor((math.floor(2 * a.level / 5) * move.bp * statformula(species[a.species].SpA, a.level) / statformula(species[d.species].SpD, d.level)) / 50) + 2) * STAB * effect * T
+			Dmg = (math.floor((math.floor(2 * a.level / 5) * move.bp * statformula(species[a.species].SpA, a.level) / statformula(species[d.species].SpD, d.level)) / 50) + 2) * stab * effect * T
 	return math.floor(Dmg)
 
 def healthbar(x, y, owner):
